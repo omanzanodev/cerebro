@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cerebro</title>
+<style>
+:root{--bg:#0c0f14;--panel:#141922;--line:#232b38;--txt:#e6ecf3;--dim:#8b98a9;--accent:#ee943e;--ok:#34c98f}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--txt)}
+header{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+h1{font-size:16px;margin:0;letter-spacing:.5px}
+h1 span{color:var(--accent)}
+#q{flex:1;min-width:120px;background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--txt);padding:8px 12px;font-size:14px}
+button{background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 11px;font-size:13px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+main{display:grid;grid-template-columns:330px 1fr;height:calc(100vh - 55px)}
+#list{border-right:1px solid var(--line);overflow:auto;padding:6px}
+.item{padding:9px 10px;border-radius:8px;cursor:pointer;border:1px solid transparent}
+.item:hover{background:var(--panel)}
+.item.active{background:var(--panel);border-color:var(--accent)}
+.item b{display:block;font-size:14px;font-weight:600}
+.item small{color:var(--dim);font-size:11.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pane{overflow:auto;padding:26px 34px}
+#content{max-width:820px}
+#content h1{font-size:26px;margin:0 0 4px}
+#content h2{font-size:20px;margin:26px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
+#content h3{font-size:17px;margin:20px 0 6px}
+#content p{margin:10px 0}
+#content a{color:var(--accent);text-decoration:none}
+#content code{background:var(--panel);padding:2px 5px;border-radius:4px;font-size:13px}
+#content pre{background:var(--panel);padding:12px;border-radius:8px;overflow:auto}
+#content blockquote{border-left:3px solid var(--accent);margin:12px 0;padding:2px 14px;color:var(--dim)}
+.path{color:var(--dim);font-size:12px;margin-bottom:14px;word-break:break-all}
+#editor{width:100%;height:65vh;background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:14px;font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical}
+.links{margin-top:34px;border-top:1px solid var(--line);padding-top:14px}
+.links h4{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--dim);margin:0 0 8px}
+.links a{display:inline-block;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:4px 11px;margin:0 6px 6px 0;font-size:12.5px}
+#graph{display:none;width:100%;height:calc(100vh - 55px);background:var(--bg)}
+.empty{color:var(--dim);font-size:14px;padding:20px}
+.row{display:flex;gap:8px;margin-bottom:12px}
+#status{color:var(--dim);font-size:12px}
+@media(max-width:760px){main{grid-template-columns:1fr}#list{position:absolute;inset:55px 0 auto 0;height:45vh;background:var(--bg);z-index:4}.hide{display:none}#pane{padding:18px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Cere<span>bro</span></h1>
+  <input id="q" placeholder="Buscar en tus notas…">
+  <button id="btnRecent" title="Recientes">Recientes</button>
+  <button id="btnGraph" title="Grafo">Grafo</button>
+  <button id="btnNew" title="Nueva nota">+</button>
+  <button id="btnScan" title="Reindexar">↻</button>
+</header>
+<main>
+  <div id="list"><div class="empty">Cargando…</div></div>
+  <div id="pane"><div id="content"><div class="empty">Elige una nota. Pulsa <b>+</b> para crear una.</div></div></div>
+</main>
+<canvas id="graph"></canvas>
+
+<script>
+const $ = s => document.querySelector(s);
+let current = null, editing = false, graphOn = false;
+
+function esc(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
+function inline(s){
+  return esc(s)
+    .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g,(m,t,l)=>`<a href="#" data-wikilink="${t}">${l||t}</a>`)
+    .replace(/`([^`]+)`/g,'<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')
+    .replace(/(?<!\*)\*([^*]+)\*(?!\*)/g,'<i>$1</i>')
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g,'<a href="$2" target="_blank">$1</a>');
+}
+function render(md){
+  const out=[]; let inCode=false, inList=false, para=[];
+  const flush=()=>{if(para.length){out.push('<p>'+inline(para.join(' '))+'</p>');para=[]}};
+  const endList=()=>{if(inList){out.push('</ul>');inList=false}};
+  for(const raw of md.split('\n')){
+    const l=raw;
+    if(l.startsWith('```')){flush();endList();out.push(inCode?'</code></pre>':'<pre><code>');inCode=!inCode;continue}
+    if(inCode){out.push(esc(l)+'\n');continue}
+    if(!l.trim()){flush();endList();continue}
+    let m;
+    if(m=l.match(/^###\s+(.*)/)){flush();endList();out.push('<h3>'+inline(m[1])+'</h3>');continue}
+    if(m=l.match(/^##\s+(.*)/)){flush();endList();out.push('<h2>'+inline(m[1])+'</h2>');continue}
+    if(m=l.match(/^#\s+(.*)/)){flush();endList();out.push('<h1>'+inline(m[1])+'</h1>');continue}
+    if(m=l.match(/^&gt;\s?(.*)/)||l.startsWith('> ')){flush();endList();out.push('<blockquote>'+inline(l.replace(/^> ?/,''))+'</blockquote>');continue}
+    if(/^\s*[-*+]\s+/.test(l)){flush();if(!inList){out.push('<ul>');inList=true}out.push('<li>'+inline(l.replace(/^\s*[-*+]\s+/,''))+'</li>');continue}
+    if(/^-{3,}$/.test(l.trim())){flush();endList();out.push('<hr>');continue}
+    para.push(l);
+  }
+  flush();endList();if(inCode)out.push('</code></pre>');
+  return out.join('\n');
+}
+
+async function api(u,opt){const r=await fetch(u,opt);return r.json()}
+async function loadList(url){
+  const d=await api(url); const l=$('#list'); l.innerHTML='';
+  (d.results||[]).forEach(n=>{
+    const div=document.createElement('div'); div.className='item';
+    div.innerHTML=`<b>${esc(n.title||'—')}</b><small>${esc((n.folder||'').split('/').slice(-2).join('/'))}</small>`;
+    div.onclick=()=>openNote(n.path); l.appendChild(div);
+  });
+  if(!(d.results||[]).length) l.innerHTML='<div class="empty">Sin resultados</div>';
+}
+async function openNote(path){
+  const n=await api('/api/note?path='+encodeURIComponent(path));
+  if(n.error){alert(n.error);return}
+  current=n; editing=false; graphOn=false; $('#graph').style.display='none';
+  $('#pane').style.display='block';
+  $('#content').innerHTML=`<h1>${esc(n.title)}</h1><div class="path">${esc(n.path)}</div><button id="btnEdit">Editar</button><div id="view">${render(n.body||'')}</div>`;
+  const bl=(n.backlinks||[]), ol=(n.outlinks||[]);
+  if(bl.length) $('#content').innerHTML+=`<div class="links"><h4>Enlazan aquí</h4>${bl.map(x=>`<a href="#" data-open="${encodeURIComponent(x.path)}">${esc(x.title)}</a>`).join('')}</div>`;
+  if(ol.length) $('#content').innerHTML+=`<div class="links"><h4>Enlaces salientes</h4>${ol.map(x=>`<a href="#" data-open="${encodeURIComponent(x.path)}">${esc(x.title)}</a>`).join('')}</div>`;
+  $('#btnEdit').onclick=()=>editNote(n);
+  document.querySelectorAll('[data-wikilink]').forEach(a=>a.onclick=e=>{e.preventDefault();searchAndOpen(a.dataset.wikilink)});
+  document.querySelectorAll('[data-open]').forEach(a=>a.onclick=e=>{e.preventDefault();openNote(decodeURIComponent(a.dataset.open))});
+  document.querySelectorAll('#list .item').forEach(i=>i.classList.remove('active'));
+}
+function editNote(n){
+  editing=true;
+  $('#content').innerHTML=`<h1>${esc(n.title)}</h1><div class="path">${esc(n.path)}</div>
+   <textarea id="editor"></textarea>
+   <div class="row" style="margin-top:10px"><button id="btnSave">Guardar</button><button id="btnCancel">Cancelar</button><span id="status"></span></div>`;
+  $('#editor').value=n.body||'';
+  $('#editor').focus();
+  $('#btnSave').onclick=async()=>{
+    $('#status').textContent='Guardando…';
+    const r=await api('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:n.path,content:$('#editor').value})});
+    if(r.ok){$('#status').textContent='Guardado ✓';setTimeout(()=>openNote(n.path),300)}else{$('#status').textContent='Error: '+r.error}
+  };
+  $('#btnCancel').onclick=()=>openNote(n.path);
+}
+async function searchAndOpen(term){
+  const d=await api('/api/search?q='+encodeURIComponent(term));
+  if(d.results&&d.results.length) openNote(d.results[0].path);
+  else $('#q').value=term, doSearch();
+}
+let timer;
+function doSearch(){clearTimeout(timer);timer=setTimeout(()=>{
+  const q=$('#q').value.trim();
+  loadList(q?('/api/search?q='+encodeURIComponent(q)):'/api/recent');
+},160)}
+$('#q').oninput=doSearch;
+$('#btnRecent').onclick=()=>{$('#q').value='';loadList('/api/recent')};
+$('#btnScan').onclick=async()=>{const r=await api('/api/scan',{method:'POST'});alert('Reindexado: '+r.notas+' notas en '+r.segundos+'s');loadList('/api/recent')};
+$('#btnNew').onclick=async()=>{
+  const name=prompt('Nombre de la nota:');
+  if(!name)return;
+  const slug=name.trim().replace(/[^\w\- áéíóúñÁÉÍÓÚÑ]/g,'').replace(/\s+/g,'-');
+  const base=(await api('/api/stats'));
+  const dir=base.vaults[0]+'/wiki';
+  const path=dir+'/'+slug+'.md';
+  const r=await api('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path,content:'# '+name+'\n\n'})});
+  if(r.ok)openNote(path); else alert(r.error);
+};
+$('#btnGraph').onclick=()=>{graphOn=!graphOn;$('#graph').style.display=graphOn?'block':'none';$('#pane').style.display=graphOn?'none':'block';if(graphOn)drawGraph()};
+
+async function drawGraph(){
+  const g=await api('/api/graph');
+  const cv=$('#graph'), ctx=cv.getContext('2d');
+  cv.width=cv.clientWidth; cv.height=cv.clientHeight;
+  const nodes=g.nodes.map(n=>({...n,x:Math.random()*cv.width,y:Math.random()*cv.height,vx:0,vy:0}));
+  const idx=Object.fromEntries(nodes.map((n,i)=>[n.path,i]));
+  const edges=g.edges.filter(e=>idx[e.src]!=null&&idx[e.dst]!=null).map(e=>({s:idx[e.src],t:idx[e.dst]}));
+  for(let it=0;it<220;it++){
+    for(let i=0;i<nodes.length;i++)for(let j=i+1;j<nodes.length;j++){
+      const a=nodes[i],b=nodes[j];let dx=b.x-a.x,dy=b.y-a.y;let d2=dx*dx+dy*dy||1;
+      const f=900/d2;
+      const d=Math.sqrt(d2)||1;const ux=dx/d,uy=dy/d;
+      a.vx-=ux*f;a.vy-=uy*f;b.vx+=ux*f;b.vy+=uy*f;
+    }
+    edges.forEach(e=>{const a=nodes[e.s],b=nodes[e.t];const dx=b.x-a.x,dy=b.y-a.y;const d=Math.sqrt(dx*dx+dy*dy)||1;const f=(d-110)*0.012;a.vx+=dx/d*f;a.vy+=dy/d*f;b.vx-=dx/d*f;b.vy-=dy/d*f});
+    nodes.forEach(n=>{n.vx+=(cv.width/2-n.x)*0.0016;n.vy+=(cv.height/2-n.y)*0.0016;n.x+=n.vx;n.y+=n.vy;n.vx*=0.72;n.vy*=0.72});
+  }
+  function paint(){
+    ctx.clearRect(0,0,cv.width,cv.height);
+    ctx.strokeStyle='rgba(139,152,169,.25)';ctx.lineWidth=1;
+    edges.forEach(e=>{ctx.beginPath();ctx.moveTo(nodes[e.s].x,nodes[e.s].y);ctx.lineTo(nodes[e.t].x,nodes[e.t].y);ctx.stroke()});
+    nodes.forEach(n=>{
+      const r=Math.max(3,Math.min(10,2+ (g.edges.filter(e=>e.dst===n.path).length*0.7)));
+      ctx.beginPath();ctx.arc(n.x,n.y,r,0,7);ctx.fillStyle= '#ee943e';ctx.fill();
+      ctx.fillStyle='#8b98a9';ctx.font='11px sans-serif';ctx.fillText((n.title||'').slice(0,26), n.x+r+3, n.y+4);
+    });
+  }
+  paint();
+  cv.onclick=ev=>{
+    const x=ev.offsetX,y=ev.offsetY;
+    const hit=nodes.find(n=>Math.hypot(n.x-x,n.y-y)<14);
+    if(hit){graphOn=false;$('#graph').style.display='none';openNote(hit.path)}
+  };
+}
+loadList('/api/recent');
+</script>
+</body>
+</html>

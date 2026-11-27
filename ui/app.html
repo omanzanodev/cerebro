@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cerebro</title>
+<style>
+:root{--bg:#0c0f14;--panel:#141922;--line:#232b38;--txt:#e6ecf3;--dim:#8b98a9;--accent:#ee943e;--ok:#34c98f;--bad:#ef6a6a}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--txt)}
+header{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:6}
+h1{font-size:15px;margin:0;white-space:nowrap}
+h1 span{color:var(--accent)}
+#q{flex:1;min-width:80px;background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--txt);padding:8px 11px;font-size:14px}
+button{background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 10px;font-size:13px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+#btnMenu{display:none}
+main{display:grid;grid-template-columns:300px 1fr;height:calc(100vh - 54px)}
+aside{border-right:1px solid var(--line);overflow:auto;display:flex;flex-direction:column}
+#filters{display:flex;gap:4px;padding:8px;border-bottom:1px solid var(--line)}
+#filters button{flex:1;font-size:12px;padding:5px 4px}
+#filters button.on{background:var(--accent);color:#111;border-color:var(--accent);font-weight:600}
+#list{overflow:auto;padding:6px;flex:1}
+.item{padding:8px 10px;border-radius:8px;cursor:pointer;border:1px solid transparent}
+.item:hover{background:var(--panel)}
+.item.active{background:var(--panel);border-color:var(--accent)}
+.item b{display:block;font-size:13.5px;font-weight:600}
+.item small{color:var(--dim);font-size:11px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{display:inline-block;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:3px 9px;margin:0 4px 4px 0;font-size:12px;cursor:pointer}
+.chip.on{border-color:var(--accent);color:var(--accent)}
+#pane{overflow:auto;padding:22px 28px}
+#content{max-width:840px}
+#content h1{font-size:25px;margin:0 0 4px}
+#content h2{font-size:19px;margin:24px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
+#content h3{font-size:16px;margin:18px 0 6px}
+#content p{margin:9px 0}
+#content a{color:var(--accent);text-decoration:none}
+#content code{background:var(--panel);padding:2px 5px;border-radius:4px;font-size:13px}
+#content pre{background:var(--panel);padding:12px;border-radius:8px;overflow:auto}
+#content img{max-width:100%;border-radius:8px;margin:8px 0}
+#content blockquote{border-left:3px solid var(--accent);margin:12px 0;padding:2px 14px;color:var(--dim)}
+.path{color:var(--dim);font-size:11.5px;margin-bottom:12px;word-break:break-all}
+.toolbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+#editor{width:100%;height:60vh;background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:12px;font:13.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical}
+.links{margin-top:30px;border-top:1px solid var(--line);padding-top:12px}
+.links h4{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--dim);margin:0 0 8px}
+.links a{display:inline-block;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:3px 10px;margin:0 6px 6px 0;font-size:12px}
+.empty{color:var(--dim);font-size:14px;padding:18px}
+#answer{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;white-space:pre-wrap;margin-bottom:14px}
+#graph{display:none;width:100%;height:calc(100vh - 54px);background:var(--bg)}
+#login{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;z-index:20}
+#login div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px;width:min(400px,90vw)}
+#login input{width:100%;margin:10px 0;background:var(--bg);border:1px solid var(--line);color:var(--txt);padding:9px;border-radius:8px}
+@media(max-width:760px){main{grid-template-columns:1fr}aside{position:absolute;inset:54px 0 auto 0;height:44vh;background:var(--bg);z-index:4;border-right:0;border-bottom:1px solid var(--line)}#pane{padding:14px}aside.hide{display:none}#btnMenu{display:inline-block}}
+</style>
+</head>
+<body>
+<header>
+  <button id="btnMenu" title="Notas">☰</button>
+  <h1>Cere<span>bro</span></h1>
+  <input id="q" placeholder="Buscar…">
+  <label style="display:flex;align-items:center;gap:4px;font-size:12px;color:var(--dim);cursor:pointer;white-space:nowrap" title="Buscar también en cerebros remotos (peers)"><input type="checkbox" id="fedChk" style="margin:0">fed</label>
+  <button id="btnAsk" title="Preguntar al cerebro">?</button>
+  <button id="btnGraph" title="Grafo">◍</button>
+  <button id="btnNew" title="Nueva nota">+</button>
+  <button id="btnScan" title="Reindexar">↻</button>
+</header>
+<main>
+  <aside id="side">
+    <div id="filters">
+      <button data-f="recent" class="on">Recientes</button>
+      <button data-f="tags">Etiquetas</button>
+      <button data-f="folders">Carpetas</button>
+    </div>
+    <div id="list"><div class="empty">Cargando…</div></div>
+  </aside>
+  <div id="pane"><div id="content"><div class="empty">Elige una nota.</div></div></div>
+</main>
+<canvas id="graph"></canvas>
+<div id="login"><div><h4 style="margin:0">Token de acceso</h4><p style="color:var(--dim);font-size:13px">Pega el token de Cerebro.</p><input id="tok" type="password" placeholder="token"><button id="btnTok" style="width:100%">Entrar</button></div></div>
+
+<script>
+const $=s=>document.querySelector(s);
+let token=localStorage.getItem('cerebro_token')||'';
+let current=null, graphOn=false, filter='recent', activeTag=null, activeFolder=null;
+
+if(token) document.cookie='cerebro_token='+encodeURIComponent(token)+';path=/;max-age=31536000';
+function showLogin(){ $('#login').style.display='flex'; }
+$('#btnTok').onclick=()=>{token=$('#tok').value.trim();localStorage.setItem('cerebro_token',token);
+  document.cookie='cerebro_token='+encodeURIComponent(token)+';path=/;max-age=31536000';location.reload()};
+
+function esc(s){return (s||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
+async function api(u,opt={}){
+  opt.headers=Object.assign({},opt.headers,{'X-Token':token});
+  const r=await fetch(u,opt);
+  if(r.status===401){showLogin();throw new Error('token')}
+  return r.json();
+}
+function inline(s){
+  return esc(s)
+    .replace(/!\[([^\]]*)\]\(([^)]+)\)/g,(m,a,p)=>`<img alt="${a}" src="/files?path=${encodeURIComponent(p)}">`)
+    .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g,(m,t,l)=>`<a href="#" data-wikilink="${t}">${l||t}</a>`)
+    .replace(/`([^`]+)`/g,'<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')
+    .replace(/(?<!\*)\*([^*]+)\*(?!\*)/g,'<i>$1</i>')
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g,'<a href="$2" target="_blank">$1</a>');
+}
+function render(md){
+  const out=[];let inCode=false,inList=false,para=[];
+  const flush=()=>{if(para.length){out.push('<p>'+inline(para.join(' '))+'</p>');para=[]}};
+  const endList=()=>{if(inList){out.push('</ul>');inList=false}};
+  for(const l of (md||'').split('\n')){
+    if(l.startsWith('```')){flush();endList();out.push(inCode?'</code></pre>':'<pre><code>');inCode=!inCode;continue}
+    if(inCode){out.push(esc(l)+'\n');continue}
+    if(!l.trim()){flush();endList();continue}
+    let m;
+    if(m=l.match(/^###\s+(.*)/)){flush();endList();out.push('<h3>'+inline(m[1])+'</h3>');continue}
+    if(m=l.match(/^##\s+(.*)/)){flush();endList();out.push('<h2>'+inline(m[1])+'</h2>');continue}
+    if(m=l.match(/^#\s+(.*)/)){flush();endList();out.push('<h1>'+inline(m[1])+'</h1>');continue}
+    if(l.startsWith('> ')){flush();endList();out.push('<blockquote>'+inline(l.slice(2))+'</blockquote>');continue}
+    if(/^\s*[-*+]\s+/.test(l)){flush();if(!inList){out.push('<ul>');inList=true}out.push('<li>'+inline(l.replace(/^\s*[-*+]\s+/,''))+'</li>');continue}
+    if(/^-{3,}$/.test(l.trim())){flush();endList();out.push('<hr>');continue}
+    para.push(l);
+  }
+  flush();endList();if(inCode)out.push('</code></pre>');
+  return out.join('\n');
+}
+async function loadList(){
+  const box=$('#list'); box.innerHTML='';
+  if(filter==='tags'){
+    const d=await api('/api/tags');
+    if(!d.tags.length) box.innerHTML='<div class="empty">Sin etiquetas</div>';
+    d.tags.forEach(t=>{const el=document.createElement('span');el.className='chip'+(activeTag===t.tag?' on':'');
+      el.textContent=`${t.tag} (${t.n})`;el.onclick=()=>{activeTag=activeTag===t.tag?null:t.tag;loadList()};box.appendChild(el)});
+    if(activeTag){const r=await api('/api/search?q=&tag='+encodeURIComponent(activeTag));renderItems(r.results)}
+    return;
+  }
+  if(filter==='folders'){
+    const d=await api('/api/tree');
+    d.folders.forEach(f=>{const el=document.createElement('div');el.className='item'+(activeFolder===f.folder?' active':'');
+      el.innerHTML=`<b>${esc(f.folder||'/')}</b><small>${f.n} notas</small>`;
+      el.onclick=()=>{activeFolder=activeFolder===f.folder?null:f.folder;loadList()};box.appendChild(el)});
+    if(activeFolder){const r=await api('/api/search?q=&folder='+encodeURIComponent(activeFolder));renderItems(r.results)}
+    return;
+  }
+  const q=$('#q').value.trim();
+  const d=await api(q?($('#fedChk').checked?'/api/federated?q=':'/api/search?q=')+encodeURIComponent(q):'/api/recent');
+  renderItems(d.results);
+}
+function renderItems(items){
+  const box=$('#list');
+  if(filter!=='folders'&&filter!=='tags') box.innerHTML='';
+  (items||[]).forEach(n=>{
+    const el=document.createElement('div');el.className='item'+(current&&current.path===n.path?' active':'');
+    if(n.peer){el.innerHTML=`<b>[${esc(n.peer)}] ${esc(n.title||'—')}</b><small>remoto · solo lectura</small>`}
+    else{el.innerHTML=`<b>${esc(n.title||'—')}</b><small>${esc((n.folder||'').split('/').slice(-2).join('/'))}</small>`;el.onclick=()=>openNote(n.path)}
+    box.appendChild(el);
+  });
+  if(!(items||[]).length&&filter==='recent') box.innerHTML='<div class="empty">Sin resultados</div>';
+}
+async function openNote(path){
+  const n=await api('/api/note?path='+encodeURIComponent(path));
+  if(n.error){alert(n.error);return}
+  current=n;graphOn=false;$('#graph').style.display='none';$('#pane').style.display='block';
+  document.querySelector('aside').classList.add('hide');
+  const tags=(n.tags||'').split(',').filter(Boolean);
+  $('#content').innerHTML=`<h1>${esc(n.title)}</h1><div class="path">${esc(n.path)}</div>
+    <div class="toolbar"><button id="bEdit">Editar</button><button id="bHist">Historial</button><button id="bRen">Renombrar</button><button id="bDel" style="color:var(--bad)">Borrar</button>
+    ${tags.map(t=>`<span class="chip">${esc(t)}</span>`).join('')}${/^---[\s\S]*?^inmutable:\s*true/m.test(n.body||'')?'<span class="chip" title="Fuente original: no editable">🔒 raw</span>':''}</div>
+    <div id="view">${render(n.body)}</div>`;
+  const bl=n.backlinks||[],ol=n.outlinks||[];
+  if(bl.length)$('#content').innerHTML+=`<div class="links"><h4>Enlazan aquí</h4>${bl.map(x=>`<a href="#" data-open="${encodeURIComponent(x.path)}">${esc(x.title)}</a>`).join('')}</div>`;
+  if(ol.length)$('#content').innerHTML+=`<div class="links"><h4>Enlaces salientes</h4>${ol.map(x=>`<a href="#" data-open="${encodeURIComponent(x.path)}">${esc(x.title)}</a>`).join('')}</div>`;
+  $('#bEdit').onclick=()=>editNote(n);
+  $('#bHist').onclick=async()=>{
+    const r=await api('/api/history?path='+encodeURIComponent(n.path));
+    const list=(r.commits||[]).map(c=>`<li><code>${esc(c[0])}</code> ${esc(c[2]||'')} <small style="color:var(--dim)">${esc((c[1]||'').slice(0,19))}</small> <button data-restore="${esc(c[0])}" style="font-size:11px;padding:2px 6px">restaurar</button></li>`).join('');
+    $('#view').innerHTML=`<div class="links"><h4>Historial (${(r.commits||[]).length} commits)</h4><ul id="histList">${list||'<li>sin historial</li>'}</ul></div>`;
+    document.querySelectorAll('[data-restore]').forEach(b=>b.onclick=async()=>{
+      if(!confirm('¿Restaurar esta versión?'))return;
+      const rr=await api('/api/restore',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:n.path,hash:b.dataset.restore})});
+      if(rr.ok)openNote(n.path);else alert(rr.error)});
+  };
+  $('#bRen').onclick=async()=>{const nm=prompt('Nuevo nombre:',n.title);if(!nm)return;
+    const r=await api('/api/rename',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:n.path,name:nm})});
+    if(r.ok){loadList();openNote(r.path)}else alert(r.error)};
+  $('#bDel').onclick=async()=>{if(!confirm('¿Mover a la papelera?'))return;
+    const r=await api('/api/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:n.path})});
+    if(r.ok){current=null;$('#content').innerHTML='<div class="empty">Nota borrada.</div>';loadList()}else alert(r.error)};
+  document.querySelectorAll('[data-wikilink]').forEach(a=>a.onclick=e=>{e.preventDefault();searchAndOpen(a.dataset.wikilink)});
+  document.querySelectorAll('[data-open]').forEach(a=>a.onclick=e=>{e.preventDefault();openNote(decodeURIComponent(a.dataset.open))});
+}
+function editNote(n){
+  $('#content').innerHTML=`<h1>${esc(n.title)}</h1><div class="path">${esc(n.path)}</div>
+    <textarea id="editor"></textarea><div class="toolbar" style="margin-top:10px"><button id="bSave">Guardar</button><button id="bCancel">Cancelar</button><span id="st" class="path"></span></div>`;
+  $('#editor').value=n.body||'';$('#editor').focus();
+  $('#bSave').onclick=async()=>{$('#st').textContent='Guardando…';
+    const r=await api('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:n.path,content:$('#editor').value})});
+    if(r.ok)openNote(n.path);else $('#st').textContent='Error: '+r.error};
+  $('#bCancel').onclick=()=>openNote(n.path);
+}
+async function searchAndOpen(t){const d=await api('/api/search?q='+encodeURIComponent(t));
+  if(d.results&&d.results.length)openNote(d.results[0].path);else{$('#q').value=t;loadList()}}
+let timer;
+$('#q').oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>{setFilter('recent');loadList()},160)};
+function setFilter(f){filter=f;document.querySelectorAll('#filters button').forEach(b=>b.classList.toggle('on',b.dataset.f===f));
+  if(f!=='tags')activeTag=null;if(f!=='folders')activeFolder=null}
+document.querySelectorAll('#filters button').forEach(b=>b.onclick=()=>{setFilter(b.dataset.f);loadList()});
+$('#btnScan').onclick=async()=>{const r=await api('/api/scan',{method:'POST'});alert('Reindexado: '+r.cambiadas+' cambios · '+r.notas+' notas · '+r.segundos+'s');loadList()};
+$('#btnNew').onclick=async()=>{const nm=prompt('Nombre de la nota:');if(!nm)return;
+  const s=await api('/api/stats');const path=s.vaults[0]+'/wiki/'+nm.trim().replace(/[^\w\- áéíóúñ]/g,'').replace(/\s+/g,'-')+'.md';
+  const r=await api('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path,content:'# '+nm+'\n\n'})});
+  if(r.ok){loadList();openNote(path)}else alert(r.error)};
+$('#btnAsk').onclick=async()=>{const q=prompt('Pregunta al cerebro:');if(!q)return;
+  $('#pane').style.display='block';$('#graph').style.display='none';graphOn=false;
+  $('#content').innerHTML='<h1>Pregunta</h1><div class="path">'+esc(q)+'</div><div id="answer">Pensando…</div>';
+  const r=await api('/api/ask?q='+encodeURIComponent(q));
+  $('#content').innerHTML='<h1>Pregunta</h1><div class="path">'+esc(q)+'</div><div id="answer">'+esc(r.answer)+'</div>'+
+    '<div class="links"><h4>Fuentes</h4>'+(r.sources||[]).map(s=>`<a href="#" data-open="${encodeURIComponent(s.path)}">${esc(s.title)}</a>`).join('')+'</div>';
+  document.querySelectorAll('[data-open]').forEach(a=>a.onclick=e=>{e.preventDefault();openNote(decodeURIComponent(a.dataset.open))})};
+$('#btnGraph').onclick=()=>{graphOn=!graphOn;$('#graph').style.display=graphOn?'block':'none';$('#pane').style.display=graphOn?'none':'block';if(graphOn)drawGraph()};
+async function drawGraph(){
+  const g=await api('/api/graph');const cv=$('#graph'),ctx=cv.getContext('2d');
+  cv.width=cv.clientWidth;cv.height=cv.clientHeight;
+  const nodes=g.nodes.map(n=>({...n,x:Math.random()*cv.width,y:Math.random()*cv.height,vx:0,vy:0}));
+  const idx=Object.fromEntries(nodes.map((n,i)=>[n.path,i]));
+  const edges=g.edges.filter(e=>idx[e.src]!=null&&idx[e.dst]!=null).map(e=>({s:idx[e.src],t:idx[e.dst]}));
+  for(let it=0;it<200;it++){
+    for(let i=0;i<nodes.length;i++)for(let j=i+1;j<nodes.length;j++){
+      const a=nodes[i],b=nodes[j];const dx=b.x-a.x,dy=b.y-a.y;const d2=dx*dx+dy*dy||1;const f=900/d2;const d=Math.sqrt(d2)||1;
+      a.vx-=dx/d*f;a.vy-=dy/d*f;b.vx+=dx/d*f;b.vy+=dy/d*f}
+    edges.forEach(e=>{const a=nodes[e.s],b=nodes[e.t];const dx=b.x-a.x,dy=b.y-a.y;const d=Math.hypot(dx,dy)||1;const f=(d-110)*0.012;
+      a.vx+=dx/d*f;a.vy+=dy/d*f;b.vx-=dx/d*f;b.vy-=dy/d*f});
+    nodes.forEach(n=>{n.vx+=(cv.width/2-n.x)*0.0016;n.vy+=(cv.height/2-n.y)*0.0016;n.x+=n.vx;n.y+=n.vy;n.vx*=0.72;n.vy*=0.72});
+  }
+  ctx.clearRect(0,0,cv.width,cv.height);ctx.strokeStyle='rgba(139,152,169,.25)';
+  edges.forEach(e=>{ctx.beginPath();ctx.moveTo(nodes[e.s].x,nodes[e.s].y);ctx.lineTo(nodes[e.t].x,nodes[e.t].y);ctx.stroke()});
+  nodes.forEach(n=>{ctx.beginPath();ctx.arc(n.x,n.y,5,0,7);ctx.fillStyle='#ee943e';ctx.fill();
+    ctx.fillStyle='#8b98a9';ctx.font='11px sans-serif';ctx.fillText((n.title||'').slice(0,26),n.x+8,n.y+4)});
+  cv.onclick=ev=>{const h=nodes.find(n=>Math.hypot(n.x-ev.offsetX,n.y-ev.offsetY)<14);if(h){$('#graph').style.display='none';graphOn=false;openNote(h.path)}};
+}
+if(!token)showLogin();else loadList();
+$('#btnMenu').onclick=()=>{document.querySelector('aside').classList.toggle('hide')};
+</script>
+</body>
+</html>
