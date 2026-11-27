@@ -163,6 +163,9 @@ def init_db():
             path UNINDEXED, title, body, tokenize="unicode61 remove_diacritics 2"
         );
         CREATE TABLE IF NOT EXISTS links(src TEXT, dst TEXT, PRIMARY KEY(src,dst));
+        CREATE TABLE IF NOT EXISTS reads(
+            ts REAL, path TEXT, agent TEXT, q TEXT
+        );
         """)
         cols = {r["name"] for r in c.execute("PRAGMA table_info(notes)")}
         for col, ddl in (("size", "INTEGER"), ("vault", "TEXT"), ("tipo", "TEXT"), ("tags", "TEXT")):
@@ -868,7 +871,15 @@ class Handler(BaseHTTPRequestHandler):
                                                          qs.get("folder", [None])[0]))
             if u.path == "/api/note":
                 n = note(qs.get("path", [""])[0])
-                return self._send(200, n) if n else self._send(404, {"error": "no existe"})
+                if n:
+                    try:
+                        with db() as c:
+                            c.execute("INSERT INTO reads(ts, path, agent) VALUES (?,?,?)",
+                                      (time.time(), n["path"], getattr(self, "agent", "desconocido")))
+                    except sqlite3.Error:
+                        pass
+                    return self._send(200, n)
+                return self._send(404, {"error": "no existe"})
             if u.path == "/api/graph":
                 return self._send(200, graph())
             if u.path == "/api/recent":
@@ -880,7 +891,34 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/history":
                 return self._send(200, history(qs.get("path", [""])[0]))
             if u.path == "/api/ask":
+                try:
+                    with db() as c:
+                        c.execute("INSERT INTO reads(ts, agent, q) VALUES (?,?,?)",
+                                  (time.time(), getattr(self, "agent", "desconocido"), qs.get("q", [""])[0][:200]))
+                except sqlite3.Error:
+                    pass
                 return self._send(200, ask(qs.get("q", [""])[0]))
+            if u.path == "/api/usage":
+                days = int(qs.get("days", ["30"])[0] or 30)
+                since = time.time() - days * 86400
+                with db() as c:
+                    opens = c.execute("SELECT count(*) FROM reads WHERE path IS NOT NULL AND ts>=?",
+                                      (since,)).fetchone()[0]
+                    asks = c.execute("SELECT count(*) FROM reads WHERE q IS NOT NULL AND ts>=?",
+                                     (since,)).fetchone()[0]
+                    by_day = [{"dia": d, "aperturas": n} for d, n in c.execute(
+                        "SELECT date(ts,'unixepoch','localtime') d, count(*) n FROM reads "
+                        "WHERE path IS NOT NULL AND ts>=? GROUP BY d ORDER BY d", (since,))]
+                    top = [{"titulo": t, "aperturas": n} for t, n in c.execute(
+                        "SELECT n.title t, count(*) n FROM reads r JOIN notes n ON n.path=r.path "
+                        "WHERE r.ts>=? GROUP BY r.path ORDER BY n DESC LIMIT 10", (since,))]
+                    agents = [{"agente": a, "usos": n} for a, n in c.execute(
+                        "SELECT agent, count(*) FROM reads WHERE ts>=? GROUP BY agent ORDER BY 2 DESC",
+                        (since,))]
+                    last = c.execute("SELECT max(ts) FROM reads").fetchone()[0]
+                return self._send(200, {"dias": days, "aperturas_notas": opens, "preguntas_ask": asks,
+                                        "por_dia": by_day, "top_notas": top, "por_agente": agents,
+                                        "ultima_lectura": last})
             if u.path == "/api/stats":
                 with db() as c:
                     n = c.execute("SELECT count(*) FROM notes").fetchone()[0]
