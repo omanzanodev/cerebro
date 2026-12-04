@@ -57,3 +57,5 @@ Logs en `~/.cerebro/logs/`. Tests: `python3 -m unittest test_cerebro.py`.
 - API y UI exigen token (header `X-Token`, `Authorization: Bearer` o cookie).
 - No exponer con funnel; solo tailnet/localhost.
 - Los ficheros de credenciales (`~/.cerebro/token`, `tokens.json`, `peers.json`) viven FUERA del repo.
+
+Demo pública del motor en producción: [cerebro.oscarmanzano.com](https://cerebro.oscarmanzano.com) · Licencia: MIT.
