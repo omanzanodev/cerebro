@@ -31,7 +31,7 @@ Para otros agentes: añade tokens en `~/.cerebro/tokens.json` (`{"sara": "...", 
 1. En el cerebro *consultante*, crea `~/.cerebro/peers.json` (permisos 600):
 
 ```json
-[{"name": "macmini", "url": "https://mac-mini-m4.tail6a87a2.ts.net:8443", "token": "<token-del-par>"}]
+[{"name": "mi-otro-cerebro", "url": "https://TU-CEREBRO.tu-tailnet.ts.net:8443", "token": "<token-del-par>"}]
 ```
 
 2. Expón el cerebro *consultado* en tu red privada (ej. Tailscale):
